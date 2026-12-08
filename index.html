@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سهلي سيلز — سيستم إدارة المبيعات</title>
+<meta name="description" content="سيستم مبيعات كامل: نقطة بيع، مخزون، عملاء، فواتير وتقارير يومية — نسخة تجريبية من سهلي ويب.">
+<meta name="theme-color" content="#0D3B66">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="appbar">
+  <a class="brand" href="https://sahly-web.github.io/sahlyweb/#systems">
+    <span class="mark">س</span>
+    <span class="brandtxt"><b>سهلي سيلز</b><i>سيستم إدارة المبيعات</i></span>
+  </a>
+  <nav class="switch" aria-label="تبديل بين السيستمات">
+    <a href="./" class="on" aria-current="page">سيستم سيلز</a>
+    <a href="https://sahly-web.github.io/clinic-system/">سيستم عيادات</a>
+  </nav>
+  <div class="appbar-actions">
+    <button class="btn ghost sm" id="btnReset" type="button" title="إرجاع البيانات التجريبية الأصلية">إرجاع البيانات</button>
+    <a class="btn ghost sm" href="https://sahly-web.github.io/sahlyweb/">الموقع</a>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="side">
+    <nav id="nav" aria-label="أقسام السيستم">
+      <button class="navitem on" data-view="pos" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v9H4z"/><path d="M3 19h18"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></svg>
+        نقطة البيع
+      </button>
+      <button class="navitem" data-view="dash" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 8h6V4h-6z"/></svg>
+        لوحة التحكم
+      </button>
+      <button class="navitem" data-view="products" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>
+        المنتجات والمخزون
+      </button>
+      <button class="navitem" data-view="customers" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 11a3 3 0 100-6"/><path d="M17.5 14.2c2 .6 3.5 2.3 3.5 4.8"/></svg>
+        العملاء
+      </button>
+      <button class="navitem" data-view="invoices" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>
+        الفواتير
+      </button>
+      <button class="navitem" data-view="reports" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 19v-6M12 19V9M16 19v-9M20 19v-4"/></svg>
+        التقارير
+      </button>
+    </nav>
+    <div class="side-note">
+      <b>نسخة تجريبية</b>
+      كل البيانات محفوظة في المتصفح بتاعك، تقدر تضيف وتعدل وتمسح براحتك. مفيش سيرفر ولا تكلفة.
+    </div>
+  </aside>
+
+  <main id="view" tabindex="-1"></main>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toastRoot" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
