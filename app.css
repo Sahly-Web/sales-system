@@ -189,7 +189,7 @@ label{display:block;font-size:12.5px;font-weight:700;color:var(--ink2);margin-bo
   .dlg{max-height:92vh}
 }
 @media print{
-  body>*:not(#modalRoot){display:none!important}
+  body:not(.pf-on)>*:not(#modalRoot){display:none!important}
   .ov{position:static;background:none;padding:0;display:block;backdrop-filter:none}
   .dlg{box-shadow:none;max-width:none;max-height:none;overflow:visible;border-radius:0}
   .dlg-h,.dlg-f{display:none!important}
@@ -199,3 +199,94 @@ label{display:block;font-size:12.5px;font-weight:700;color:var(--ink2);margin-bo
 /* منع أي جدول من تكبير الكارت جوه الشبكة على الموبايل */
 .two > *{min-width:0}
 .card .tw{max-width:100%}
+
+
+
+
+/* ===================== الباركود والطباعة (كل المقاسات) ===================== */
+.scanrow{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:10px 12px;border:1.5px dashed var(--blue-soft);border-radius:12px;background:var(--ice2)}
+.scanrow input{flex:1;min-height:46px;min-width:0;font:800 17px var(--font);letter-spacing:1px;text-align:center;border:1.5px solid var(--hair);border-radius:10px;background:#fff;color:var(--navy)}
+.scanrow input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(58,134,255,.18)}
+.scanrow .sh{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:var(--navy);white-space:nowrap}
+.scanrow .sh i{width:8px;height:8px;border-radius:50%;background:#17915a;display:inline-block;box-shadow:0 0 0 3px rgba(23,145,90,.18)}
+.cd{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.6px;direction:ltr;display:inline-block;unicode-bidi:isolate}
+.bcsvg{width:100%;max-width:52mm;height:12mm;display:block;margin:0 auto;fill:#111;stroke:none}
+
+/* شاشة معاينة الطباعة */
+#printRoot{position:fixed;inset:0;z-index:9999;background:#e7edf4;overflow:auto;display:none;font-family:var(--font)}
+#printRoot.on{display:block}
+#printBar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;background:var(--navy);color:#fff;box-shadow:0 8px 22px -12px rgba(0,0,0,.6)}
+#printBar b{font-size:13.5px;margin-inline-end:4px}
+#printBar .fbtn{min-height:34px;padding:0 12px;border-radius:9px;border:1.5px solid rgba(255,255,255,.38);background:rgba(255,255,255,.08);color:#fff;font:700 12.5px var(--font);cursor:pointer;white-space:nowrap}
+#printBar .fbtn.on{background:#fff;color:var(--navy);border-color:#fff}
+#printBar .fbtn.go{background:var(--blue);border-color:var(--blue);font-weight:800}
+#printBar .fbtn.go:hover{background:#2f74e0}
+#printBar .sp{flex:1;min-width:8px}
+#printBar .x{background:transparent;border:0;color:#fff;font-size:19px;line-height:1;cursor:pointer;min-height:34px;padding:0 6px}
+.paper{background:#fff;color:#111;margin:16px auto;box-shadow:0 20px 44px -24px rgba(0,0,0,.55);direction:rtl;box-sizing:border-box}
+
+/* مستند الطباعة */
+.doc{font-size:12.5px;line-height:1.65;color:#111}
+.doc .dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:2px solid var(--navy);padding-bottom:8px;margin-bottom:10px}
+.doc .dhead .nm{font-weight:900;font-size:18px;color:var(--navy);line-height:1.3}
+.doc .dhead .sm{font-size:11px;color:#3f4d5e}
+.doc .dno{text-align:left;flex:none}
+.doc .dno b{font-size:14px;color:var(--navy)}
+.doc .dmeta{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:12px;margin-bottom:10px}
+.doc .dmeta span{color:#5b6b7c}
+.doc table.dt{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+.doc table.dt th,.doc table.dt td{padding:6px 4px;text-align:right;border-bottom:1px solid #dbe4ee;vertical-align:top;word-wrap:break-word}
+.doc table.dt thead th{background:#f1f6fb;color:var(--navy);font-weight:800;border-bottom:1.5px solid var(--navy)}
+.doc table.dt .num{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+.doc table.dt .k-nm{width:auto}
+.doc .dtot{margin-top:9px;display:flex;flex-direction:column;gap:3px;align-items:stretch}
+.doc .dtot .r{display:flex;justify-content:space-between;gap:14px;font-size:12.5px}
+.doc .dtot .r.big{border-top:1.5px solid var(--navy);padding-top:5px;margin-top:3px;font-weight:900;font-size:15px;color:var(--navy)}
+.doc .dbc{text-align:center;margin-top:12px}
+.doc .dbc .cd{font-size:11px;margin-top:2px}
+.doc .dfoot{margin-top:10px;padding-top:6px;border-top:1px dashed #c6d2de;font-size:10.5px;color:#5b6b7c;text-align:center}
+
+/* حراري: عمود واحد مضغوط */
+#printRoot[data-t="thermal"] .doc{font-size:11px;line-height:1.55}
+#printRoot[data-t="thermal"] .doc .dhead{flex-direction:column;align-items:center;text-align:center;border-bottom:1px dashed #8b9aab;gap:2px}
+#printRoot[data-t="thermal"] .doc .dhead .nm{font-size:14.5px}
+#printRoot[data-t="thermal"] .doc .dno{text-align:center}
+#printRoot[data-t="thermal"] .doc .dmeta{flex-direction:column;gap:1px;font-size:10.5px}
+#printRoot[data-t="thermal"] .doc table.dt{table-layout:auto}
+#printRoot[data-t="thermal"] .doc table.dt thead{display:none}
+#printRoot[data-t="thermal"] .doc table.dt,#printRoot[data-t="thermal"] .doc table.dt tbody,#printRoot[data-t="thermal"] .doc table.dt tr,#printRoot[data-t="thermal"] .doc table.dt td{display:block;width:auto}
+#printRoot[data-t="thermal"] .doc table.dt tr{display:grid;grid-template-columns:1fr auto;column-gap:6px;padding:4px 0;border-bottom:1px dotted #b9c5d2}
+#printRoot[data-t="thermal"] .doc table.dt td{border:0;padding:0;white-space:normal}
+#printRoot[data-t="thermal"] .doc table.dt td.k-nm{grid-column:1;font-weight:700}
+#printRoot[data-t="thermal"] .doc table.dt td.k-line{grid-column:2;text-align:left;font-weight:700}
+#printRoot[data-t="thermal"] .doc table.dt td.k-price{grid-column:1;color:#4a5a6b;font-size:10.5px}
+#printRoot[data-t="thermal"] .doc table.dt td.k-qty{grid-column:2;text-align:left;color:#4a5a6b;font-size:10.5px}
+#printRoot[data-t="thermal"] .doc table.dt td.k-qty::before{content:"× "}
+#printRoot[data-t="thermal"] .doc .dtot .r.big{font-size:14px}
+#printRoot[data-t="thermal"] .doc .dfoot{font-size:9.5px}
+#printRoot[data-t="t58"] .doc{font-size:10px;line-height:1.5}
+#printRoot[data-t="t58"] .doc .dhead .nm{font-size:12.5px}
+#printRoot[data-t="t58"] .doc .dbc .cd{font-size:9px;letter-spacing:.2px}
+
+/* ملصقات الباركود */
+.lsheet{margin:0 auto;display:flex;flex-wrap:wrap;gap:2mm;align-content:flex-start;width:200mm;padding:5mm;box-sizing:border-box}
+.lbl{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5mm;overflow:hidden;text-align:center;padding:.7mm;border:.25mm dashed #ccd8e4;background:#fff}
+.lbl .ln{font-size:7pt;font-weight:800;line-height:1.2;max-height:2.4em;overflow:hidden;color:#111}
+.lbl .lp{font-size:7.5pt;font-weight:800;color:var(--navy)}
+.lbl .lc{font-size:6.5pt;letter-spacing:.4px;direction:ltr;color:#333}
+.lbl .bcsvg{max-width:none;width:100%}
+.rollpage{page-break-after:always;break-after:page;display:flex;align-items:center;justify-content:center}
+.rollpage:last-child{page-break-after:auto;break-after:auto}
+.lblcfg{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
+.lblcfg .field{margin:0;min-width:150px}
+
+@media print{
+  html,body{background:#fff!important}
+  body.pf-on > *:not(#printRoot){display:none!important}
+  body.pf-on #printRoot{position:static!important;inset:auto!important;display:block!important;overflow:visible!important;background:none!important}
+  body.pf-on #printBar{display:none!important}
+  body.pf-on .paper{box-shadow:none!important;margin:0!important;padding:0!important;min-height:0!important;width:auto!important;max-width:none!important}
+  body.pf-on .doc{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.pf-on .lsheet{width:auto}
+  body.pf-on .rollpage{page-break-after:always;break-after:page}
+}
