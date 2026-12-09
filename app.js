@@ -220,6 +220,7 @@
     else if (view === 'returns') v.innerHTML = returnsHTML(), wireReturns();
     else if (view === 'purchases') v.innerHTML = purchasesHTML(), wirePurchases();
     else if (view === 'shift') v.innerHTML = shiftHTML(), wireShift();
+    else if (view === 'stocktake') v.innerHTML = stocktakeHTML(), wireStocktake();
     else if (view === 'reports') v.innerHTML = reportsHTML(), wireReports();
   }
 
@@ -1052,12 +1053,93 @@
     }
   }
 
+  /* ===================== جرد المخزون ===================== */
+  var countDraft = {};
+  function stocktakeHTML() {
+    var low = lowStock();
+    return pageHead('جرد المخزون', 'اكتب الكمية اللي عددتها على الرف، والسيستم يقولك الفرق ويظبط المخزون بعد ما تعتمد الجرد.',
+      '<button class="btn sm" type="button" id="stSave">اعتماد الجرد</button>') +
+      '<div class="kpis">' +
+      kpi('عدد الأصناف', num(db.products.length), 'في المخزن') +
+      kpi('أصناف تحت الحد', num(low.length), 'محتاجة طلب', true) +
+      kpi('قيمة المخزون بالتكلفة', money(stockValue()), 'بسعر الشراء') +
+      '</div>' +
+      '<div class="card"><div class="searchrow"><input id="stq" type="search" placeholder="ابحث باسم الصنف…" aria-label="بحث"></div>' +
+      '<div class="tw"><table><thead><tr><th>الصنف</th><th>القسم</th><th class="num">في السيستم</th><th class="num">اللي عددته</th><th class="num">الفرق</th><th class="num">قيمة الفرق</th></tr></thead><tbody id="stBody"></tbody></table></div>' +
+      '<div class="hint" style="margin-top:10px">سيب الخانة فاضية لو الصنف مش موجود في الرف اللي بتعده، والسيستم هيحسبه زي ما هو.</div></div>' +
+      '<div class="card" style="margin-top:16px"><h3>جردات اتعملت</h3><div class="tw"><table><thead><tr><th>الجرد</th><th>التاريخ</th><th class="num">أصناف اتظبطت</th><th class="num">فرق القيمة</th></tr></thead><tbody id="stHist"></tbody></table></div></div>';
+  }
+  function drawStocktake() {
+    var term = (($('#stq') && $('#stq').value) || '').trim().toLowerCase();
+    var list = db.products.filter(function (p) {
+      return !term || p.name.toLowerCase().indexOf(term) >= 0 || (p.cat || '').toLowerCase().indexOf(term) >= 0;
+    });
+    $('#stBody').innerHTML = list.length ? list.map(function (p) {
+      var c = countDraft[p.id];
+      var has = c !== undefined && c !== '';
+      var diff = has ? (Number(c) - p.stock) : 0;
+      return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(p.cat) + '</td>' +
+        '<td class="num">' + p.stock + '</td>' +
+        '<td class="num" style="width:120px"><input type="number" min="0" data-count="' + p.id + '" value="' + (has ? esc(c) : '') + '" style="text-align:center" aria-label="الكمية المعدودة"></td>' +
+        '<td class="num"><b style="color:' + (diff === 0 ? 'var(--ink)' : (diff > 0 ? '#1b7f4b' : '#b3261e')) + '">' + (has ? (diff > 0 ? '+' : '') + diff : '—') + '</b></td>' +
+        '<td class="num">' + (has && diff !== 0 ? money(Math.abs(diff) * (p.cost || 0)) : '—') + '</td></tr>';
+    }).join('') : '<tr><td colspan="6"><div class="empty">مفيش أصناف بالبحث ده</div></td></tr>';
+    var hist = (db.stocktakes || []).slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+    $('#stHist').innerHTML = hist.length ? hist.map(function (h) {
+      return '<tr><td><b>' + esc(h.no) + '</b></td><td>' + fmtDate(h.at) + ' ' + fmtTime(h.at) + '</td>' +
+        '<td class="num">' + h.items.length + '</td><td class="num"><b>' + money(h.value) + '</b></td></tr>';
+    }).join('') : '<tr><td colspan="4"><div class="empty">مفيش جردات لسه</div></td></tr>';
+  }
+  function wireStocktake() {
+    drawStocktake();
+    $('#stq').addEventListener('input', drawStocktake);
+    $('#stBody').addEventListener('input', function (e) {
+      var t = e.target.closest('[data-count]');
+      if (!t) return;
+      countDraft[t.dataset.count] = t.value;
+      var p = db.products.filter(function (x) { return x.id === t.dataset.count; })[0];
+      var tr = t.closest('tr');
+      var has = t.value !== '';
+      var diff = has ? (Number(t.value) - p.stock) : 0;
+      tr.children[4].innerHTML = '<b style="color:' + (diff === 0 ? 'var(--ink)' : (diff > 0 ? '#1b7f4b' : '#b3261e')) + '">' + (has ? (diff > 0 ? '+' : '') + diff : '—') + '</b>';
+      tr.children[5].textContent = (has && diff !== 0) ? money(Math.abs(diff) * (p.cost || 0)) : '—';
+    });
+    $('#stSave').addEventListener('click', function () {
+      var items = [], value = 0;
+      Object.keys(countDraft).forEach(function (pid) {
+        var p = db.products.filter(function (x) { return x.id === pid; })[0];
+        var raw = countDraft[pid];
+        if (!p || raw === '' || raw === undefined) return;
+        var after = Math.max(Number(raw) || 0, 0);
+        if (after === p.stock) return;
+        items.push({ pid: pid, name: p.name, before: p.stock, after: after, diff: after - p.stock });
+        value += Math.abs(after - p.stock) * (p.cost || 0);
+      });
+      if (!items.length) { toast('مفيش فروق تتسجل — اكتب الكميات اللي عددتها', 'err'); return; }
+      var msg = 'تعتمد الجرد؟\n' + items.length + ' صنف هيتظبط على الكمية اللي عددتها.';
+      if (!confirm(msg)) return;
+      items.forEach(function (it) {
+        var p = db.products.filter(function (x) { return x.id === it.pid; })[0];
+        if (p) p.stock = it.after;
+      });
+      db.stocktakes = db.stocktakes || [];
+      db.stocktakes.unshift({
+        id: uid('stk'), no: 'STK-' + (db.counters.stk = (db.counters.stk || 3001) + 1),
+        at: new Date().toISOString(), items: items, value: Math.round(value)
+      });
+      countDraft = {};
+      save(); render();
+      toast('تم اعتماد الجرد — المخزون اتظبط');
+    });
+  }
+
   /* ---------- ترحيل بيانات قديمة ---------- */
   function ensure() {
     db.returns = db.returns || [];
     db.purchases = db.purchases || [];
     db.shifts = db.shifts || [];
-    db.counters = db.counters || { ret: 5000, pur: 7000, sh: 100 };
+    db.counters = db.counters || { ret: 5000, pur: 7000, sh: 100, stk: 3000 };
+    db.stocktakes = db.stocktakes || [];
     if (!db.suppliers || !db.suppliers.length) db.suppliers = [
       { id: 'sup1', name: 'شركة جهينة للتوزيع', phone: '01001234567', note: 'توريد كل يوم أحد' },
       { id: 'sup2', name: 'المراعي مصر', phone: '01112345678', note: '' },
