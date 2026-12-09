@@ -151,7 +151,7 @@
     },
     dayName: function (i) { return lang === 'en' ? EN_DAY[i] : AR_DAY[i]; },
     monthName: function (i) { return lang === 'en' ? EN_MON[i] : AR_MON[i]; },
-    apply: function (root) { walk(root || document.body); },
+    apply: function (root) { if (lang !== 'en') return; walk(root || document.body); },
     setLang: function (l) {
       lang = (l === 'en' ? 'en' : 'ar');
       try { localStorage.setItem(LS, lang); } catch (e) {}
