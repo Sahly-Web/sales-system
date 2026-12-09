@@ -91,7 +91,17 @@
       }),
       customers: C.map(function (c, i) { return { id: 'c' + (i + 1), name: c[0], phone: c[1], addr: c[2] }; }),
       invoices: [],
-      counter: 1001
+      counter: 1001,
+      suppliers: [
+        { id: 'sup1', name: 'شركة جهينة للتوزيع', phone: '01001234567', note: 'توريد كل يوم أحد' },
+        { id: 'sup2', name: 'المراعي مصر', phone: '01112345678', note: '' },
+        { id: 'sup3', name: 'يونيليفر مشرق', phone: '01223456789', note: 'دفع 30 يوم' },
+        { id: 'sup4', name: 'شركة النور للبقالة الجافة', phone: '01534567890', note: '' }
+      ],
+      purchases: [],
+      returns: [],
+      shifts: [],
+      counters: { ret: 5000, pur: 7000, sh: 101 }
     };
 
     // فواتير على آخر 7 أيام
@@ -134,6 +144,34 @@
     d.products[8].stock = 3;
     d.products[12].stock = 0;
     d.invoices.sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+
+    // مشتريات للديمو (بتبان على الموردين وعلى المخزون)
+    var purSeed = [
+      { sid: 'sup1', days: 6, items: [['p1', 60, 14], ['p3', 80, 9]], ratio: 1 },
+      { sid: 'sup4', days: 4, items: [['p4', 70, 22], ['p5', 90, 12], ['p7', 55, 27]], ratio: 0.4 },
+      { sid: 'sup3', days: 2, items: [['p14', 26, 44], ['p15', 32, 30]], ratio: 0 }
+    ];
+    purSeed.forEach(function (ps) {
+      var sup = d.suppliers.filter(function (x) { return x.id === ps.sid; })[0];
+      var items = [], total = 0;
+      ps.items.forEach(function (it) {
+        var pr = d.products.filter(function (x) { return x.id === it[0]; })[0];
+        items.push({ pid: pr.id, name: pr.name, qty: it[1], cost: it[2] });
+        total += it[1] * it[2];
+      });
+      var pw = new Date(); pw.setDate(pw.getDate() - ps.days); pw.setHours(9, 30, 0, 0);
+      d.purchases.push({
+        id: uid('pur'), no: 'PUR-' + (d.counters.pur++), at: pw.toISOString(),
+        sid: ps.sid, sname: sup.name, items: items, total: total, paid: Math.round(total * ps.ratio)
+      });
+    });
+    // وردية أمس اتقفلت (للتاريخ)
+    var ys = new Date(); ys.setDate(ys.getDate() - 1); ys.setHours(9, 0, 0, 0);
+    var ye = new Date(ys); ye.setHours(21, 15, 0, 0);
+    d.shifts.push({
+      id: uid('sh'), no: 'SH-101', openAt: ys.toISOString(), closeAt: ye.toISOString(),
+      cashStart: 500, closed: true, sales: 4321, refunds: 0, expected: 4821, counted: 4810, diff: -11
+    });
     return d;
   }
 
@@ -179,6 +217,9 @@
     else if (view === 'products') v.innerHTML = productsHTML(), wireProducts();
     else if (view === 'customers') v.innerHTML = customersHTML(), wireCustomers();
     else if (view === 'invoices') v.innerHTML = invoicesHTML(), wireInvoices();
+    else if (view === 'returns') v.innerHTML = returnsHTML(), wireReturns();
+    else if (view === 'purchases') v.innerHTML = purchasesHTML(), wirePurchases();
+    else if (view === 'shift') v.innerHTML = shiftHTML(), wireShift();
     else if (view === 'reports') v.innerHTML = reportsHTML(), wireReports();
   }
 
@@ -644,9 +685,391 @@
     $('#repRange').addEventListener('change', function (e) { repRange = e.target.value; drawReports(); });
   }
 
+  /* ===================== المرتجعات ===================== */
+  function returnedQty(invId, pid) {
+    return sum(db.returns.filter(function (r) { return r.invId === invId; }), function (r) {
+      return sum(r.items.filter(function (it) { return it.pid === pid; }), function (it) { return it.qty; });
+    });
+  }
+  function returnsHTML() {
+    return pageHead('المرتجعات', 'اختار الفاتورة الأصلية، حدد الكمية اللي رجعت، والبضاعة ترجع للمخزن والمبلغ يتحسب مرتجع.',
+      '<button class="btn sm" type="button" data-go="pos">فاتورة جديدة</button>') +
+      '<div class="two"><div class="card"><h3>فواتير تعمل عليها مرتجع</h3>' +
+      '<div class="searchrow"><input id="retq" type="search" placeholder="رقم الفاتورة أو اسم العميل…" aria-label="بحث في الفواتير"></div>' +
+      '<div class="tw"><table><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>العميل</th><th class="num">الإجمالي</th><th></th></tr></thead><tbody id="retBody"></tbody></table></div></div>' +
+      '<div class="card"><h3>المرتجعات المسجلة</h3><div class="tw"><table><thead><tr><th>المرتجع</th><th>الفاتورة</th><th>العميل</th><th class="num">المبلغ</th><th></th></tr></thead><tbody id="retList"></tbody></table></div></div></div>';
+  }
+  function drawReturns() {
+    var term = (($('#retq') && $('#retq').value) || '').trim().toLowerCase();
+    var list = db.invoices.filter(function (i) {
+      if (!term) return true;
+      return i.no.toLowerCase().indexOf(term) >= 0 || (i.cname || '').toLowerCase().indexOf(term) >= 0;
+    }).slice(0, 40);
+    $('#retBody').innerHTML = list.length ? list.map(function (i) {
+      var full = sum(i.items, function (it) { return it.qty; }) <= returnedQty(i.id, null) ;
+      var anyLeft = i.items.some(function (it) { return returnedQty(i.id, it.pid) < it.qty; });
+      return '<tr><td><b>' + esc(i.no) + '</b></td><td>' + fmtDate(i.at) + '</td><td>' + esc(i.cname) + '</td>' +
+        '<td class="num">' + money(i.total) + '</td><td class="num">' +
+        (anyLeft ? '<button class="btn ghost sm" type="button" data-ret="' + i.id + '">مرتجع</button>' : '<span class="badge mute">مرتجع بالكامل</span>') +
+        '</td></tr>';
+    }).join('') : '<tr><td colspan="5"><div class="empty">مفيش فواتير بالبحث ده</div></td></tr>';
+    var rl = db.returns.slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+    $('#retList').innerHTML = rl.length ? rl.map(function (r) {
+      return '<tr><td><b>' + esc(r.no) + '</b><br><small style="color:var(--ink2)">' + fmtTime(r.at) + '</small></td>' +
+        '<td>' + esc(r.invNo) + '</td><td>' + esc(r.cname) + '</td><td class="num"><b>' + money(r.total) + '</b></td>' +
+        '<td class="num"><button class="btn ghost sm" type="button" data-delret="' + r.id + '">مسح</button></td></tr>';
+    }).join('') : '<tr><td colspan="5"><div class="empty">مفيش مرتجعات لسه</div></td></tr>';
+  }
+  function wireReturns() {
+    drawReturns();
+    $('#retq').addEventListener('input', drawReturns);
+    $('#view').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ret]');
+      if (b) { var inv = db.invoices.filter(function (x) { return x.id === b.dataset.ret; })[0]; if (inv) openReturn(inv); }
+      var d = e.target.closest('[data-delret]');
+      if (d) {
+        var r = db.returns.filter(function (x) { return x.id === d.dataset.delret; })[0];
+        if (!r) return;
+        if (!confirm('تمسح المرتجع ' + r.no + '؟ البضاعة هتتشال من المخزن تاني.')) return;
+        var ok = r.items.every(function (it) {
+          var p = db.products.filter(function (x) { return x.id === it.pid; })[0];
+          return !p || p.stock >= it.qty;
+        });
+        if (!ok) { toast('مش قادر: البضاعة دي اتباعت تاني', 'err'); return; }
+        r.items.forEach(function (it) {
+          var p = db.products.filter(function (x) { return x.id === it.pid; })[0];
+          if (p) p.stock -= it.qty;
+        });
+        db.returns = db.returns.filter(function (x) { return x.id !== r.id; });
+        save(); drawReturns(); toast('تم مسح المرتجع');
+      }
+      var g = e.target.closest('[data-go]');
+      if (g) { view = g.dataset.go; render(); }
+    });
+  }
+  function openReturn(inv) {
+    var ratio = inv.sub ? (inv.total / inv.sub) : 1;
+    var rows = inv.items.map(function (it, ix) {
+      var left = it.qty - returnedQty(inv.id, it.pid);
+      return '<tr><td>' + esc(it.name) + '</td><td class="num">' + money(it.price) + '</td>' +
+        '<td class="num">' + it.qty + '</td><td class="num">' + Math.max(left, 0) + '</td>' +
+        '<td class="num" style="width:110px"><input type="number" min="0" max="' + Math.max(left, 0) + '" value="0" data-rq="' + it.pid + '" aria-label="كمية المرتجع" style="text-align:center"></td></tr>';
+    }).join('');
+    modal({
+      title: 'مرتجع على فاتورة ' + esc(inv.no),
+      wide: true,
+      body: '<div class="inv-meta"><div>العميل: <b>' + esc(inv.cname) + '</b></div><div>التاريخ: <b>' + fmtDate(inv.at) + '</b></div>' +
+        '<div>الإجمالي: <b>' + money(inv.total) + '</b></div></div>' +
+        '<div class="tw"><table><thead><tr><th>الصنف</th><th class="num">السعر</th><th class="num">اتبيع</th><th class="num">متاح للمرتجع</th><th class="num">كمية المرتجع</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '<div class="hint" style="margin-top:10px">لو الفاتورة كان عليها خصم، المبلغ بيرجع بنفس نسبة الخصم.</div>' +
+        '<div class="inv-tot"><div class="r big"><span>قيمة المرتجع</span><span id="retSum">' + money(0) + '</span></div></div>',
+      footer: '<button class="btn" type="button" id="retSave">تأكيد المرتجع</button><button class="btn ghost" type="button" data-close>إلغاء</button>',
+      onOpen: function (ov) {
+        function calc() {
+          var t = 0;
+          $$('[data-rq]', ov).forEach(function (el) {
+            var pid = el.dataset.rq;
+            var line = inv.items.filter(function (x) { return x.pid === pid; })[0];
+            var q = Math.min(Math.max(Number(el.value) || 0, 0), Math.max(line.qty - returnedQty(inv.id, pid), 0));
+            t += line.price * q * ratio;
+          });
+          $('#retSum', ov).textContent = money(Math.round(t));
+          return Math.round(t);
+        }
+        $$('[data-rq]', ov).forEach(function (el) { el.addEventListener('input', calc); });
+        $('#retSave', ov).addEventListener('click', function () {
+          var items = [], total = 0;
+          $$('[data-rq]', ov).forEach(function (el) {
+            var pid = el.dataset.rq;
+            var line = inv.items.filter(function (x) { return x.pid === pid; })[0];
+            var left = Math.max(line.qty - returnedQty(inv.id, pid), 0);
+            var q = Math.min(Math.max(Number(el.value) || 0, 0), left);
+            if (q > 0) {
+              items.push({ pid: pid, name: line.name, price: line.price, qty: q });
+              total += line.price * q * ratio;
+            }
+          });
+          if (!items.length) { toast('حدد كمية واحدة على الأقل', 'err'); return; }
+          items.forEach(function (it) {
+            var p = db.products.filter(function (x) { return x.id === it.pid; })[0];
+            if (p) p.stock += it.qty;
+          });
+          var rec = {
+            id: uid('ret'), no: 'RET-' + (db.counters.ret = (db.counters.ret || 5001) + 1),
+            at: new Date().toISOString(), invId: inv.id, invNo: inv.no, cname: inv.cname,
+            items: items, total: Math.round(total), pay: inv.pay
+          };
+          db.returns.unshift(rec);
+          save(); closeModal(); render();
+          toast('تم المرتجع — ' + rec.no + ' بمبلغ ' + money(rec.total));
+        });
+      }
+    });
+  }
+
+  /* ===================== الموردين والمشتريات ===================== */
+  function supBalance(sid) {
+    return sum(db.purchases.filter(function (p) { return p.sid === sid; }), function (p) { return p.total - (p.paid || 0); });
+  }
+  function supTotal(sid) {
+    return sum(db.purchases.filter(function (p) { return p.sid === sid; }), function (p) { return p.total; });
+  }
+  function purchasesHTML() {
+    var unpaid = sum(db.purchases, function (p) { return p.total - (p.paid || 0); });
+    return pageHead('الموردين والمشتريات', 'كل فاتورة مشتريات بتزود المخزون وبتتسجل على المورد، والباقي عليه يبان في نفس الشاشة.',
+      '<button class="btn sm" type="button" id="newPur">فاتورة مشتريات</button><button class="btn ghost sm" type="button" id="newSup">مورد جديد</button>') +
+      '<div class="kpis">' +
+      kpi('عدد الموردين', num(db.suppliers.length), 'مورد مسجل') +
+      kpi('إجمالي المشتريات', money(sum(db.purchases, function (p) { return p.total; })), db.purchases.length + ' فاتورة') +
+      kpi('مستحق للموردين', money(unpaid), 'لسه ما اتدفعش', true) +
+      '</div>' +
+      '<div class="two"><div class="card"><h3>الموردين</h3><div class="tw"><table><thead><tr><th>المورد</th><th>التليفون</th><th class="num">إجمالي المشتريات</th><th class="num">الباقي عليه</th><th></th></tr></thead><tbody id="supBody"></tbody></table></div></div>' +
+      '<div class="card"><h3>فواتير المشتريات</h3><div class="tw"><table><thead><tr><th>الفاتورة</th><th>المورد</th><th>التاريخ</th><th class="num">الإجمالي</th><th class="num">المدفوع</th><th></th></tr></thead><tbody id="purBody"></tbody></table></div></div></div>';
+  }
+  function drawPurchases() {
+    $('#supBody').innerHTML = db.suppliers.length ? db.suppliers.map(function (s) {
+      return '<tr><td><b>' + esc(s.name) + '</b></td><td>' + esc(s.phone || '—') + '</td>' +
+        '<td class="num">' + money(supTotal(s.id)) + '</td><td class="num"><b>' + money(supBalance(s.id)) + '</b></td>' +
+        '<td class="num"><button class="btn ghost sm" type="button" data-sup="' + s.id + '">تعديل</button></td></tr>';
+    }).join('') : '<tr><td colspan="5"><div class="empty">مفيش موردين</div></td></tr>';
+    var pl = db.purchases.slice().sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+    $('#purBody').innerHTML = pl.length ? pl.map(function (p) {
+      var rest = p.total - (p.paid || 0);
+      return '<tr><td><b>' + esc(p.no) + '</b></td><td>' + esc(p.sname) + '</td><td>' + fmtDate(p.at) + '</td>' +
+        '<td class="num">' + money(p.total) + '</td><td class="num">' + money(p.paid || 0) + '</td>' +
+        '<td class="num">' + (rest > 0 ? '<button class="btn ghost sm" type="button" data-paypur="' + p.id + '">سداد ' + money(rest) + '</button>' : '<span class="badge mute">مسددة</span>') + '</td></tr>';
+    }).join('') : '<tr><td colspan="6"><div class="empty">مفيش فواتير مشتريات</div></td></tr>';
+  }
+  function wirePurchases() {
+    drawPurchases();
+    $('#newSup').addEventListener('click', function () { supplierForm(null); });
+    $('#newPur').addEventListener('click', function () { purchaseForm(); });
+    $('#view').addEventListener('click', function (e) {
+      var s = e.target.closest('[data-sup]');
+      if (s) { supplierForm(db.suppliers.filter(function (x) { return x.id === s.dataset.sup; })[0]); }
+      var p = e.target.closest('[data-paypur]');
+      if (p) {
+        var pur = db.purchases.filter(function (x) { return x.id === p.dataset.paypur; })[0];
+        if (!pur) return;
+        var rest = pur.total - (pur.paid || 0);
+        var v = prompt('المبلغ اللي هيتدفع للمورد ' + pur.sname + ' (الباقي ' + num(rest) + ')', String(rest));
+        if (v === null) return;
+        var amt = Math.min(Math.max(Number(v) || 0, 0), rest);
+        pur.paid = (pur.paid || 0) + amt;
+        save(); drawPurchases(); toast('تم تسجيل دفعة ' + money(amt));
+      }
+    });
+  }
+  function supplierForm(sup) {
+    var s = sup || { id: '', name: '', phone: '', note: '' };
+    modal({
+      title: sup ? 'تعديل مورد' : 'مورد جديد',
+      body: '<div class="field"><label for="supName">اسم المورد</label><input id="supName" value="' + esc(s.name) + '" placeholder="مثال: شركة جهينة للتوزيع"></div>' +
+        '<div class="field"><label for="supPhone">التليفون</label><input id="supPhone" value="' + esc(s.phone || '') + '" inputmode="tel" placeholder="01xxxxxxxxx"></div>' +
+        '<div class="field"><label for="supNote">ملاحظات</label><input id="supNote" value="' + esc(s.note || '') + '" placeholder="ميعاد التوريد، شروط الدفع…"></div>',
+      footer: '<button class="btn" type="button" id="supSave">حفظ</button><button class="btn ghost" type="button" data-close>إلغاء</button>',
+      onOpen: function (ov) {
+        $('#supSave', ov).addEventListener('click', function () {
+          var name = $('#supName', ov).value.trim();
+          if (!name) { toast('اكتب اسم المورد', 'err'); return; }
+          if (sup) { sup.name = name; sup.phone = $('#supPhone', ov).value.trim(); sup.note = $('#supNote', ov).value.trim(); }
+          else db.suppliers.push({ id: uid('sup'), name: name, phone: $('#supPhone', ov).value.trim(), note: $('#supNote', ov).value.trim() });
+          save(); closeModal(); render(); toast('تم حفظ المورد');
+        });
+      }
+    });
+  }
+  function purchaseForm() {
+    if (!db.suppliers.length) { toast('اعمل مورد الأول', 'err'); return; }
+    var rowHTML = function () {
+      return '<div class="row" data-prow><select data-pp>' + db.products.map(function (p) {
+        return '<option value="' + p.id + '">' + esc(p.name) + '</option>';
+      }).join('') + '</select><input type="number" min="1" value="1" data-pq style="max-width:80px" aria-label="الكمية">' +
+        '<input type="number" min="0" step="0.01" value="0" data-pc style="max-width:110px" aria-label="سعر الشراء"><button class="del" type="button" data-pdel>مسح</button></div>';
+    };
+    modal({
+      title: 'فاتورة مشتريات جديدة',
+      wide: true,
+      body: '<div class="field"><label for="purSup">المورد</label><select id="purSup">' + db.suppliers.map(function (s) {
+        return '<option value="' + s.id + '">' + esc(s.name) + '</option>';
+      }).join('') + '</select></div>' +
+        '<div class="field"><label>الأصناف</label><div id="purRows">' + rowHTML() + '</div>' +
+        '<button class="btn ghost sm" type="button" id="purAdd" style="margin-top:8px">أضف صنف</button></div>' +
+        '<div class="field"><label for="purPaid">المدفوع للمورد دلوقتي</label><input id="purPaid" type="number" min="0" step="0.01" value="0"></div>' +
+        '<div class="inv-tot"><div class="r big"><span>إجمالي الفاتورة</span><span id="purTot">' + money(0) + '</span></div></div>',
+      footer: '<button class="btn" type="button" id="purSave">حفظ الفاتورة</button><button class="btn ghost" type="button" data-close>إلغاء</button>',
+      onOpen: function (ov) {
+        function fillCost(sel) {
+          var p = db.products.filter(function (x) { return x.id === sel.value; })[0];
+          var row = sel.closest('[data-prow]');
+          if (p && row) { $('[data-pc]', row).value = p.cost; }
+        }
+        function calc() {
+          var t = 0;
+          $$('[data-prow]', ov).forEach(function (r) {
+            t += (Number($('[data-pq]', r).value) || 0) * (Number($('[data-pc]', r).value) || 0);
+          });
+          $('#purTot', ov).textContent = money(Math.round(t));
+        }
+        $$('[data-prow]', ov).forEach(function (r) {
+          fillCost($('[data-pp]', r)); calc();
+          $('[data-pp]', r).addEventListener('change', function () { fillCost(this); calc(); });
+          $('[data-pq]', r).addEventListener('input', calc);
+          $('[data-pc]', r).addEventListener('input', calc);
+        });
+        $('#purRows', ov).addEventListener('click', function (e) {
+          var d = e.target.closest('[data-pdel]');
+          if (!d) return;
+          if ($$('[data-prow]', ov).length === 1) { toast('لازم صنف واحد على الأقل', 'err'); return; }
+          d.closest('[data-prow]').remove(); calc();
+        });
+        $('#purAdd', ov).addEventListener('click', function () {
+          var wrap = $('#purRows', ov);
+          wrap.insertAdjacentHTML('beforeend', rowHTML());
+          var r = wrap.lastElementChild;
+          fillCost($('[data-pp]', r)); calc();
+          $('[data-pp]', r).addEventListener('change', function () { fillCost(this); calc(); });
+          $('[data-pq]', r).addEventListener('input', calc);
+          $('[data-pc]', r).addEventListener('input', calc);
+        });
+        $('#purSave', ov).addEventListener('click', function () {
+          var sid = $('#purSup', ov).value;
+          var sup = db.suppliers.filter(function (x) { return x.id === sid; })[0];
+          var items = [], total = 0;
+          $$('[data-prow]', ov).forEach(function (r) {
+            var pid = $('[data-pp]', r).value;
+            var p = db.products.filter(function (x) { return x.id === pid; })[0];
+            var q = Number($('[data-pq]', r).value) || 0;
+            var c = Number($('[data-pc]', r).value) || 0;
+            if (!p || q <= 0) return;
+            items.push({ pid: pid, name: p.name, qty: q, cost: c });
+            total += q * c;
+          });
+          if (!items.length) { toast('مفيش أصناف بكميات', 'err'); return; }
+          items.forEach(function (it) {
+            var p = db.products.filter(function (x) { return x.id === it.pid; })[0];
+            if (p) { p.stock += it.qty; if (it.cost > 0) p.cost = it.cost; }
+          });
+          var paid = Math.min(Math.max(Number($('#purPaid', ov).value) || 0, 0), total);
+          db.purchases.unshift({
+            id: uid('pur'), no: 'PUR-' + (db.counters.pur = (db.counters.pur || 7001) + 1),
+            at: new Date().toISOString(), sid: sid, sname: sup.name, items: items, total: total, paid: paid
+          });
+          save(); closeModal(); render();
+          toast('تم حفظ فاتورة المشتريات — المخزون اتزود');
+        });
+      }
+    });
+  }
+
+  /* ===================== الوردية وتقفيل الكاش ===================== */
+  function curShift() {
+    return db.shifts.filter(function (s) { return !s.closed; })[0] || null;
+  }
+  function shiftTotals(s) {
+    var from = new Date(s.openAt);
+    var invs = db.invoices.filter(function (i) { return new Date(i.at) >= from; });
+    var rets = db.returns.filter(function (r) { return new Date(r.at) >= from; });
+    var byPay = { cash: 0, card: 0, wallet: 0 };
+    invs.forEach(function (i) { byPay[i.pay] = (byPay[i.pay] || 0) + i.total; });
+    var refunds = sum(rets, function (r) { return r.total; });
+    var refundCash = sum(rets.filter(function (r) { return r.pay === 'cash'; }), function (r) { return r.total; });
+    var expected = (s.cashStart || 0) + (byPay.cash || 0) - refundCash;
+    return { invs: invs, rets: rets, byPay: byPay, refunds: refunds, expected: expected };
+  }
+  function shiftHTML() {
+    var s = curShift();
+    var head = pageHead('الوردية وتقفيل الكاش', 'افتح وردية في أول اليوم، وفي الآخر اكتب الكاش اللي في الدرج وشوف الفرق.',
+      s ? '<span class="badge mute">وردية مفتوحة من ' + fmtTime(s.openAt) + '</span>' : '<span class="badge mute">مفيش وردية مفتوحة</span>');
+    var body;
+    if (!s) {
+      body = '<div class="card"><h3>افتح وردية</h3><p style="color:var(--ink2);margin:0 0 12px">اكتب الكاش اللي بدأت بيه في الدرج. السيستم هيتابع معاك المبيعات والمرتجعات لحد ما تقفل.</p>' +
+        '<div class="row"><div class="field" style="flex:1;margin:0"><label for="cashStart">كاش بداية الوردية</label><input id="cashStart" type="number" min="0" step="0.01" value="0"></div>' +
+        '<button class="btn" type="button" id="shiftOpen" style="align-self:flex-end">ابدأ الوردية</button></div></div>';
+    } else {
+      var t = shiftTotals(s);
+      body = '<div class="kpis">' +
+        kpi('كاش بداية الوردية', money(s.cashStart || 0), 'من الدرج') +
+        kpi('مبيعات الوردية', money(sum(t.invs, function (i) { return i.total; })), t.invs.length + ' فاتورة', true) +
+        kpi('مرتجعات الوردية', money(t.refunds), t.rets.length + ' مرتجع') +
+        kpi('المتوقع في الدرج', money(t.expected), 'كاش + بداية − مرتجعات كاش') +
+        '</div>' +
+        '<div class="two"><div class="card"><h3>مبيعات الوردية حسب طريقة الدفع</h3><div class="toplist">' +
+        ['cash', 'card', 'wallet'].map(function (k) {
+          return '<div class="toprow"><span>' + PAY[k] + '</span><b>' + money(t.byPay[k] || 0) + '</b></div>';
+        }).join('') + '</div></div>' +
+        '<div class="card"><h3>تقفيل الوردية</h3>' +
+        '<div class="field"><label for="cashCount">الكاش اللي عدته في الدرج</label><input id="cashCount" type="number" min="0" step="0.01" value="' + Math.round(t.expected) + '"></div>' +
+        '<div class="hint">المتوقع ' + money(t.expected) + '. الفرق بينهم هو العجز أو الزيادة.</div>' +
+        '<button class="btn" type="button" id="shiftClose" style="margin-top:12px">اقفل الوردية</button></div></div>';
+    }
+    var hist = db.shifts.filter(function (x) { return x.closed; }).sort(function (a, b) { return new Date(b.closeAt) - new Date(a.closeAt); });
+    var histCard = '<div class="card" style="margin-top:16px"><h3>ورديات اتقفلت</h3><div class="tw"><table><thead><tr><th>الوردية</th><th>فتحت</th><th>قفلت</th><th class="num">مبيعات</th><th class="num">المتوقع</th><th class="num">المعدود</th><th class="num">الفرق</th></tr></thead><tbody>' +
+      (hist.length ? hist.map(function (h) {
+        var diff = (h.counted || 0) - (h.expected || 0);
+        return '<tr><td><b>' + esc(h.no) + '</b></td><td>' + fmtDate(h.openAt) + ' ' + fmtTime(h.openAt) + '</td>' +
+          '<td>' + fmtTime(h.closeAt) + '</td><td class="num">' + money(h.sales) + '</td>' +
+          '<td class="num">' + money(h.expected) + '</td><td class="num">' + money(h.counted) + '</td>' +
+          '<td class="num"><b style="color:' + (Math.abs(diff) < 0.5 ? 'var(--ink)' : (diff < 0 ? '#b3261e' : '#1b7f4b')) + '">' + (diff > 0 ? '+' : '') + money(diff) + '</b></td></tr>';
+      }).join('') : '<tr><td colspan="7"><div class="empty">مفيش ورديات مقفولة لسه</div></td></tr>') + '</tbody></table></div></div>';
+    return head + body + histCard;
+  }
+  function wireShift() {
+    var s = curShift();
+    if (!s) {
+      $('#shiftOpen').addEventListener('click', function () {
+        var v = Number($('#cashStart').value) || 0;
+        db.shifts.push({
+          id: uid('sh'), no: 'SH-' + (db.counters.sh = (db.counters.sh || 101) + 1),
+          openAt: new Date().toISOString(), cashStart: v, closed: false
+        });
+        save(); render(); toast('الوردية اتفتحت');
+      });
+    } else {
+      $('#shiftClose').addEventListener('click', function () {
+        var t = shiftTotals(s);
+        var counted = Number($('#cashCount').value) || 0;
+        var diff = counted - t.expected;
+        if (!confirm('تقفل الوردية؟\nالمتوقع في الدرج ' + num(Math.round(t.expected)) + ' والمعدود ' + num(counted) + '\nالفرق ' + num(Math.round(diff)))) return;
+        s.closed = true;
+        s.closeAt = new Date().toISOString();
+        s.sales = sum(t.invs, function (i) { return i.total; });
+        s.refunds = t.refunds;
+        s.expected = t.expected;
+        s.counted = counted;
+        s.diff = diff;
+        save(); render();
+        modal({
+          title: 'تقفيل وردية ' + esc(s.no),
+          body: '<div class="inv-tot"><div class="r"><span>مبيعات الوردية</span><b>' + money(s.sales) + '</b></div>' +
+            '<div class="r"><span>مرتجعات</span><b>' + money(s.refunds) + '</b></div>' +
+            '<div class="r"><span>المتوقع في الدرج</span><b>' + money(s.expected) + '</b></div>' +
+            '<div class="r"><span>المعدود</span><b>' + money(s.counted) + '</b></div>' +
+            '<div class="r big"><span>الفرق</span><span>' + (diff > 0 ? '+' : '') + money(diff) + '</span></div></div>',
+          footer: '<button class="btn ghost" type="button" data-close>تمام</button>'
+        });
+      });
+    }
+  }
+
+  /* ---------- ترحيل بيانات قديمة ---------- */
+  function ensure() {
+    db.returns = db.returns || [];
+    db.purchases = db.purchases || [];
+    db.shifts = db.shifts || [];
+    db.counters = db.counters || { ret: 5000, pur: 7000, sh: 100 };
+    if (!db.suppliers || !db.suppliers.length) db.suppliers = [
+      { id: 'sup1', name: 'شركة جهينة للتوزيع', phone: '01001234567', note: 'توريد كل يوم أحد' },
+      { id: 'sup2', name: 'المراعي مصر', phone: '01112345678', note: '' },
+      { id: 'sup3', name: 'يونيليفر مشرق', phone: '01223456789', note: 'دفع 30 يوم' },
+      { id: 'sup4', name: 'شركة النور للبقالة الجافة', phone: '01534567890', note: '' }
+    ];
+  }
+
   /* ---------- تشغيل ---------- */
   db = load() || seed();
-  if (!load()) save();
+  ensure();
+  save();
 
   document.addEventListener('click', function (e) {
     var n = e.target.closest('.navitem');
