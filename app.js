@@ -16,24 +16,16 @@
 
   /* ---------- أدوات ---------- */
   function uid(p) { return (p || 'x') + Math.random().toString(36).slice(2, 8); }
-  function money(n) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + CUR; }
-  function num(n) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+  function money(n) { return window.SA ? SA.money(n) : (Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + CUR); }
+  function num(n) { return window.SA ? SA.num(n) : Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+  function T(s) { return (window.SA && SA.isEn()) ? SA.t(s) : s; }
   function dayKey(d) {
     var x = new Date(d);
     return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
   }
   function todayKey() { return dayKey(new Date()); }
-  function fmtDate(iso) {
-    var d = new Date(iso);
-    return d.getDate() + ' ' + ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'][d.getMonth()] + ' ' + d.getFullYear();
-  }
-  function fmtTime(iso) {
-    var d = new Date(iso);
-    var h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0');
-    var ap = h < 12 ? 'ص' : 'م';
-    h = h % 12; if (h === 0) h = 12;
-    return h + ':' + m + ' ' + ap;
-  }
+  function fmtDate(iso) { return window.SA ? SA.date(iso) : (new Date(iso).getDate() + ' ' + ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'][new Date(iso).getMonth()] + ' ' + new Date(iso).getFullYear()); }
+  function fmtTime(iso) { return window.SA ? SA.time(iso) : (function () { var d = new Date(iso); var h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0'); var ap = h < 12 ? 'ص' : 'م'; h = h % 12; if (h === 0) h = 12; return h + ':' + m + ' ' + ap; })(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -87,7 +79,7 @@
     ];
     var d = {
       products: P.map(function (p, i) {
-        return { id: 'p' + (i + 1), code: '100' + String(i + 1).padStart(3, '0'), name: p[0], cat: p[1], price: p[2], cost: p[3], stock: p[4], min: p[5] };
+        return { id: 'p' + (i + 1), name: p[0], cat: p[1], price: p[2], cost: p[3], stock: p[4], min: p[5] };
       }),
       customers: C.map(function (c, i) { return { id: 'c' + (i + 1), name: c[0], phone: c[1], addr: c[2] }; }),
       invoices: [],
@@ -222,7 +214,7 @@
     else if (view === 'shift') v.innerHTML = shiftHTML(), wireShift();
     else if (view === 'stocktake') v.innerHTML = stocktakeHTML(), wireStocktake();
     else if (view === 'reports') v.innerHTML = reportsHTML(), wireReports();
-    else if (view === 'labels') v.innerHTML = labelsHTML(), wireLabels();
+    if (window.SA) SA.apply($('#view'));
   }
 
   function pageHead(title, sub, acts) {
@@ -236,8 +228,7 @@
     return pageHead('نقطة البيع', 'دوس على المنتج يتحط في الفاتورة، وبعدين إتمام البيع.',
       '<span class="badge mute">' + DAYS[new Date().getDay()] + ' — ' + fmtDate(new Date().toISOString()) + '</span>') +
       '<div class="pos"><div>' +
-      '<div class="scanrow"><input id="posScan" type="text" autocomplete="off" spellcheck="false" placeholder="امسح الباركود أو اكتب الكود ثم Enter" aria-label="قارئ الباركود"><span class="sh"><i></i>القارئ جاهز</span></div>' +
-      '<div class="searchrow"><input id="posq" type="search" placeholder="ابحث بالاسم أو الكود…" aria-label="بحث في المنتجات">' +
+      '<div class="searchrow"><input id="posq" type="search" placeholder="ابحث باسم المنتج…" aria-label="بحث في المنتجات">' +
       '<select id="poscat" aria-label="التصنيف" style="max-width:180px"><option value="">كل التصنيفات</option>' +
       cats.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('') + '</select></div>' +
       '<div class="prodgrid" id="prodgrid"></div></div>' +
@@ -261,7 +252,7 @@
       var term = (q.value || '').trim().toLowerCase();
       var c = cat.value;
       var list = db.products.filter(function (p) {
-        return (!term || p.name.toLowerCase().indexOf(term) >= 0 || String(p.code || '').indexOf(term) >= 0) && (!c || p.cat === c);
+        return (!term || p.name.toLowerCase().indexOf(term) >= 0) && (!c || p.cat === c);
       });
       $('#prodgrid').innerHTML = list.length ? list.map(function (p) {
         var out = p.stock <= 0;
@@ -294,22 +285,6 @@
       else if (dec) { changeQty(dec.dataset.dec, -1); }
       else if (del) { cart = cart.filter(function (l) { return l.pid !== del.dataset.del; }); drawCart(); }
     });
-    var scan = $('#posScan');
-    if (scan) {
-      scan.focus();
-      scan.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.keyCode === 13) {
-          e.preventDefault();
-          var v = scan.value.trim();
-          scan.value = '';
-          if (!v) { scan.focus(); return; }
-          var p = prodByCode(v);
-          if (p) { addToCart(p.id); toast('✓ ' + p.name); }
-          else { toast('مفيش منتج بالكود: ' + v, 'err'); }
-          scan.focus();
-        }
-      });
-    }
     drawCart();
   }
 
@@ -445,33 +420,31 @@
     return pageHead('المنتجات والمخزون', db.products.length + ' منتج — التكلفة والقيمة بتتحدث مع كل بيعة.',
       '<button class="btn sm" type="button" id="pAdd">+ منتج جديد</button>') +
       '<div class="card"><div class="searchrow"><input id="pq" type="search" placeholder="ابحث باسم المنتج أو التصنيف…"></div>' +
-      '<div class="tw"><table><thead><tr><th>المنتج</th><th>الكود</th><th>التصنيف</th><th class="num">سعر البيع</th><th class="num">التكلفة</th><th class="num">المخزون</th><th class="num">قيمة المخزون</th><th></th></tr></thead>' +
+      '<div class="tw"><table><thead><tr><th>المنتج</th><th>التصنيف</th><th class="num">سعر البيع</th><th class="num">التكلفة</th><th class="num">المخزون</th><th class="num">قيمة المخزون</th><th></th></tr></thead>' +
       '<tbody id="pBody"></tbody></table></div></div>';
   }
   function drawProducts(term) {
     term = (term || '').toLowerCase();
-    var list = db.products.filter(function (p) { return !term || p.name.toLowerCase().indexOf(term) >= 0 || p.cat.toLowerCase().indexOf(term) >= 0 || String(p.code || '').indexOf(term) >= 0; });
+    var list = db.products.filter(function (p) { return !term || p.name.toLowerCase().indexOf(term) >= 0 || p.cat.toLowerCase().indexOf(term) >= 0; });
     $('#pBody').innerHTML = list.length ? list.map(function (p) {
       var badge = p.stock <= 0 ? '<span class="badge danger">خلص</span>' : (p.stock <= p.min ? '<span class="badge warn">' + p.stock + ' — قارب</span>' : '<span class="badge mute">' + p.stock + '</span>');
-      return '<tr><td><b>' + esc(p.name) + '</b></td><td><span class="cd">' + esc(p.code || '—') + '</span></td><td>' + esc(p.cat) + '</td>' +
+      return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(p.cat) + '</td>' +
         '<td class="num">' + money(p.price) + '</td><td class="num">' + money(p.cost) + '</td>' +
         '<td class="num">' + badge + '</td><td class="num">' + money(p.cost * p.stock) + '</td>' +
-        '<td class="num" style="white-space:nowrap"><button class="btn ghost sm" type="button" data-bc="' + p.id + '">باركود</button> ' +
-        '<button class="btn ghost sm" type="button" data-edit="' + p.id + '">تعديل</button> ' +
+        '<td class="num" style="white-space:nowrap"><button class="btn ghost sm" type="button" data-edit="' + p.id + '">تعديل</button> ' +
         '<button class="btn ghost sm" type="button" data-del="' + p.id + '">مسح</button></td></tr>';
-    }).join('') : '<tr><td colspan="8"><div class="empty">مفيش نتايج</div></td></tr>';
+    }).join('') : '<tr><td colspan="7"><div class="empty">مفيش نتايج</div></td></tr>';
   }
   function wireProducts() {
     drawProducts('');
     $('#pq').addEventListener('input', function (e) { drawProducts(e.target.value); });
     $('#pAdd').addEventListener('click', function () { productForm(null); });
     $('#pBody').addEventListener('click', function (e) {
-      var ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]'), bc = e.target.closest('[data-bc]');
-      if (bc) { var bp = prodById(bc.dataset.bc); if (bp) barcodeModal(bp); return; }
+      var ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
       if (ed) productForm(db.products.filter(function (p) { return p.id === ed.dataset.edit; })[0]);
       if (dl) {
         var p = db.products.filter(function (x) { return x.id === dl.dataset.del; })[0];
-        if (confirm('تمسح "' + p.name + '" من المنتجات؟')) {
+        if (confirm(T('تمسح "' + p.name + '" من المنتجات؟'))) {
           db.products = db.products.filter(function (x) { return x.id !== p.id; });
           save(); render(); toast('تم المسح');
         }
@@ -480,14 +453,10 @@
   }
   function productForm(p) {
     var isNew = !p;
-    p = p || { name: '', cat: '', price: '', cost: '', stock: 0, min: 5, code: nextCode() };
+    p = p || { name: '', cat: '', price: '', cost: '', stock: 0, min: 5 };
     modal({
       title: isNew ? 'منتج جديد' : 'تعديل منتج',
       body: '<div class="field"><label for="fName">اسم المنتج</label><input id="fName" value="' + esc(p.name) + '" placeholder="مثال: لبن جهينة 1 لتر"></div>' +
-        '<div class="field"><label for="fCode">كود المنتج (الباركود بيتولد منه)</label>' +
-        '<div style="display:flex;gap:8px"><input id="fCode" class="cd" value="' + esc(p.code || '') + '" placeholder="' + nextCode() + '" style="flex:1;letter-spacing:1px">' +
-        '<button class="btn ghost sm" type="button" id="fCodeGen">توليد</button></div>' +
-        '<div id="fBcPrev" style="margin-top:8px;max-width:260px"></div></div>' +
         '<div class="f2"><div class="field"><label for="fCat">التصنيف</label><input id="fCat" value="' + esc(p.cat) + '" placeholder="ألبان"></div>' +
         '<div class="field"><label for="fStock">المخزون</label><input id="fStock" type="number" min="0" value="' + p.stock + '"></div></div>' +
         '<div class="f2"><div class="field"><label for="fPrice">سعر البيع (' + CUR + ')</label><input id="fPrice" type="number" min="0" step="0.5" value="' + p.price + '"></div>' +
@@ -495,22 +464,13 @@
         '<div class="field"><label for="fMin">حد التنبيه (أقل كام يظهر تحذير)</label><input id="fMin" type="number" min="0" value="' + p.min + '"></div>',
       footer: '<button class="btn" type="button" id="fSave">حفظ</button><button class="btn ghost" type="button" data-close>إلغاء</button>',
       onOpen: function (ov) {
-        function drawPrev() {
-          var cv = $('#fCode', ov).value.trim();
-          $('#fBcPrev', ov).innerHTML = cv ? bcSVG(cv, 12) : '';
-        }
-        drawPrev();
-        $('#fCode', ov).addEventListener('input', drawPrev);
-        $('#fCodeGen', ov).addEventListener('click', function () { $('#fCode', ov).value = nextCode(); drawPrev(); });
         $('#fSave', ov).addEventListener('click', function () {
           var name = $('#fName', ov).value.trim();
-          var code = $('#fCode', ov).value.trim() || nextCode();
           var price = Number($('#fPrice', ov).value), cost = Number($('#fCost', ov).value);
           if (!name) { toast('اكتب اسم المنتج', 'err'); return; }
           if (!(price > 0)) { toast('سعر البيع لازم يكون أكبر من صفر', 'err'); return; }
-          if (codeTaken(code, isNew ? null : p.id)) { toast('الكود ' + code + ' مستخدم في منتج تاني', 'err'); return; }
           var data = {
-            name: name, code: code, cat: $('#fCat', ov).value.trim() || 'عام', price: price,
+            name: name, cat: $('#fCat', ov).value.trim() || 'عام', price: price,
             cost: cost >= 0 ? cost : 0, stock: Math.max(0, parseInt($('#fStock', ov).value, 10) || 0),
             min: Math.max(0, parseInt($('#fMin', ov).value, 10) || 0)
           };
@@ -553,7 +513,7 @@
         var c = db.customers.filter(function (x) { return x.id === dl.dataset.del; })[0];
         var n = db.invoices.filter(function (i) { return i.cid === c.id; }).length;
         if (n) { toast('عنده ' + n + ' فاتورة، مش هينفع يتمسح', 'err'); return; }
-        if (confirm('تمسح العميل "' + c.name + '"؟')) {
+        if (confirm(T('تمسح العميل "' + c.name + '"؟'))) {
           db.customers = db.customers.filter(function (x) { return x.id !== c.id; });
           save(); render(); toast('تم المسح');
         }
@@ -637,13 +597,13 @@
         (inv.disc ? '<div class="r"><span>الخصم</span><b>− ' + money(inv.disc) + '</b></div>' : '') +
         '<div class="r big"><span>المدفوع</span><span>' + money(inv.total) + '</span></div></div>' +
         '<div class="inv-foot">شكرًا لتعاملكم مع سهلي ماركت — الفاتورة دي تجريبية من سيستم سهلي سيلز</div></div>',
-      footer: '<button class="btn" type="button" id="invPrint">طباعة الفاتورة</button>' +
+      footer: '<button class="btn" type="button" id="invPrint">طباعة</button>' +
         '<button class="btn ghost" type="button" id="invDel">مسح الفاتورة</button>' +
         '<button class="btn ghost" type="button" data-close>إغلاق</button>',
       onOpen: function (ov) {
-        $('#invPrint', ov).addEventListener('click', function () { printInvoice(inv); });
+        $('#invPrint', ov).addEventListener('click', function () { window.print(); });
         $('#invDel', ov).addEventListener('click', function () {
-          if (!confirm('تمسح الفاتورة ' + inv.no + '؟ المخزون هيرجع زي ما كان.')) return;
+          if (!confirm(T('تمسح الفاتورة ' + inv.no + '؟ المخزون هيرجع زي ما كان.'))) return;
           inv.items.forEach(function (it) {
             var p = db.products.filter(function (x) { return x.id === it.pid; })[0];
             if (p) p.stock += it.qty;
@@ -764,7 +724,7 @@
       if (d) {
         var r = db.returns.filter(function (x) { return x.id === d.dataset.delret; })[0];
         if (!r) return;
-        if (!confirm('تمسح المرتجع ' + r.no + '؟ البضاعة هتتشال من المخزن تاني.')) return;
+        if (!confirm(T('تمسح المرتجع ' + r.no + '؟ البضاعة هتتشال من المخزن تاني.'))) return;
         var ok = r.items.every(function (it) {
           var p = db.products.filter(function (x) { return x.id === it.pid; })[0];
           return !p || p.stock >= it.qty;
@@ -886,7 +846,7 @@
         var pur = db.purchases.filter(function (x) { return x.id === p.dataset.paypur; })[0];
         if (!pur) return;
         var rest = pur.total - (pur.paid || 0);
-        var v = prompt('المبلغ اللي هيتدفع للمورد ' + pur.sname + ' (الباقي ' + num(rest) + ')', String(rest));
+        var v = prompt(T('المبلغ اللي هيتدفع للمورد ' + pur.sname + ' (الباقي ' + num(rest) + ')'), String(rest));
         if (v === null) return;
         var amt = Math.min(Math.max(Number(v) || 0, 0), rest);
         pur.paid = (pur.paid || 0) + amt;
@@ -1064,7 +1024,7 @@
         var t = shiftTotals(s);
         var counted = Number($('#cashCount').value) || 0;
         var diff = counted - t.expected;
-        if (!confirm('تقفل الوردية؟\nالمتوقع في الدرج ' + num(Math.round(t.expected)) + ' والمعدود ' + num(counted) + '\nالفرق ' + num(Math.round(diff)))) return;
+        if (!confirm(T('تقفل الوردية؟\nالمتوقع في الدرج ' + num(Math.round(t.expected)) + ' والمعدود ' + num(counted) + '\nالفرق ' + num(Math.round(diff))))) return;
         s.closed = true;
         s.closeAt = new Date().toISOString();
         s.sales = sum(t.invs, function (i) { return i.total; });
@@ -1150,7 +1110,7 @@
       });
       if (!items.length) { toast('مفيش فروق تتسجل — اكتب الكميات اللي عددتها', 'err'); return; }
       var msg = 'تعتمد الجرد؟\n' + items.length + ' صنف هيتظبط على الكمية اللي عددتها.';
-      if (!confirm(msg)) return;
+      if (!confirm(T(msg))) return;
       items.forEach(function (it) {
         var p = db.products.filter(function (x) { return x.id === it.pid; })[0];
         if (p) p.stock = it.after;
@@ -1173,7 +1133,6 @@
     db.shifts = db.shifts || [];
     db.counters = db.counters || { ret: 5000, pur: 7000, sh: 100, stk: 3000 };
     db.stocktakes = db.stocktakes || [];
-    ensureCodes();
     if (!db.suppliers || !db.suppliers.length) db.suppliers = [
       { id: 'sup1', name: 'شركة جهينة للتوزيع', phone: '01001234567', note: 'توريد كل يوم أحد' },
       { id: 'sup2', name: 'المراعي مصر', phone: '01112345678', note: '' },
@@ -1181,173 +1140,6 @@
       { id: 'sup4', name: 'شركة النور للبقالة الجافة', phone: '01534567890', note: '' }
     ];
   }
-
-
-  /* ===================== أكواد المنتجات ===================== */
-  function ensureCodes() {
-    var used = {}, n = 100001;
-    db.products.forEach(function (p) { if (p.code) used[String(p.code)] = 1; });
-    db.products.forEach(function (p) {
-      if (!p.code) { while (used[String(n)]) n++; p.code = String(n); used[String(n)] = 1; }
-    });
-  }
-  function nextCode() {
-    var used = {}, n = 100001;
-    db.products.forEach(function (p) { if (p.code) used[String(p.code)] = 1; });
-    while (used[String(n)]) n++;
-    return String(n);
-  }
-  function prodById(id) { return db.products.filter(function (p) { return p.id === id; })[0]; }
-  function prodByCode(v) {
-    v = String(v == null ? '' : v).trim();
-    if (!v) return null;
-    var up = v.toUpperCase();
-    var hit = db.products.filter(function (p) { return String(p.code || '').toUpperCase() === up; });
-    if (hit.length) return hit[0];
-    var bare = up.replace(/^0+/, '');
-    hit = db.products.filter(function (p) { return String(p.code || '').toUpperCase().replace(/^0+/, '') === bare; });
-    return hit.length ? hit[0] : null;
-  }
-  function codeTaken(code, exceptId) {
-    var up = String(code || '').toUpperCase();
-    return db.products.some(function (p) { return p.id !== exceptId && String(p.code || '').toUpperCase() === up; });
-  }
-
-  /* ===================== طباعة الفاتورة — كل المقاسات ===================== */
-  function invoiceDoc(inv) {
-    var rows = inv.items.map(function (it) {
-      var p = prodById(it.pid);
-      return [
-        [esc(it.name) + (p && p.code ? '<br><small class="cd">' + esc(p.code) + '</small>' : ''), 'k-nm'],
-        [money(it.price), 'k-price num'],
-        [it.qty, 'k-qty num'],
-        [money(it.price * it.qty), 'k-line num']
-      ];
-    });
-    var totals = [['الإجمالي قبل الخصم', money(inv.sub)]];
-    if (inv.disc) totals.push(['الخصم', '− ' + money(inv.disc)]);
-    totals.push(['المدفوع', money(inv.total), true]);
-    return pfDoc({
-      brand: 'سهلي ماركت',
-      sub: 'فرع المعمورة — الإسكندرية<br>0100 000 0000',
-      no: inv.no,
-      date: fmtDate(inv.at) + ' — ' + fmtTime(inv.at),
-      meta: [
-        ['العميل', inv.cname],
-        ['طريقة الدفع', PAY[inv.pay] || '—'],
-        ['عدد القطع', String(sum(inv.items, function (x) { return x.qty; }))]
-      ],
-      cols: [['الصنف'], ['السعر', 'num'], ['الكمية', 'num'], ['الإجمالي', 'num']],
-      rows: rows,
-      totals: totals,
-      barcode: bcBlock(inv.no, 12),
-      foot: 'شكرًا لتعاملكم مع سهلي ماركت — فاتورة تجريبية من سيستم سهلي سيلز'
-    });
-  }
-  function printInvoice(inv) {
-    pfOpen('فاتورة ' + inv.no, invoiceDoc(inv));
-  }
-
-  /* ===================== باركود المنتج ===================== */
-  function barcodeModal(p) {
-    modal({
-      title: 'باركود ' + p.name,
-      body: '<div style="text-align:center">' +
-        '<div class="cd" style="font-size:15px;font-weight:800">' + esc(p.code) + '</div>' +
-        '<div style="max-width:360px;margin:14px auto">' + bcSVG(p.code, 20) + '</div>' +
-        '<div style="font-size:13px;color:var(--ink2)">Code 128 — ' + esc(p.name) + '</div></div>',
-      footer: '<button class="btn" type="button" id="bcPrint">طباعة ملصق 50×30</button>' +
-        '<button class="btn ghost" type="button" data-close>إغلاق</button>',
-      onOpen: function (ov) {
-        $('#bcPrint', ov).addEventListener('click', function () {
-          pfOpen('ملصق', '<div class="rollpage">' + labelBox(p, { w: 50, h: 30 }) + '</div>',
-            [{ k: 'roll', label: 'ملصق 50×30 مم', w: 50, h: 30, m: 0, t: 'label' }]);
-        });
-      }
-    });
-  }
-
-  /* ===================== صفحة الملصقات ===================== */
-  var lblSel = {}, lblCopies = {}, lblSize = '50x30';
-
-  function labelsHTML() {
-    var sizes = [['50x30', '50 × 30 مم'], ['40x25', '40 × 25 مم'], ['38x25', '38 × 25 مم'], ['60x40', '60 × 40 مم'], ['100x50', '100 × 50 مم']];
-    return pageHead('الباركود والملصقات', 'كل منتج باركود Code 128 متولّد من الكود بتاعه. اختار المنتجات وعدد النسخ واطبع ملصقات بمقاسها الحقيقي.',
-      '<button class="btn sm" type="button" id="lblPrint">معاينة وطباعة الملصقات</button>') +
-      '<div class="card"><div class="lblcfg">' +
-      '<div class="field"><label for="lblSize">مقاس الملصق</label><select id="lblSize">' +
-      sizes.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === lblSize ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') +
-      '</select></div>' +
-      '<div class="field"><label for="lblMode">الورق</label><select id="lblMode"><option value="sheet">شيت A4 — ملصقات متعددة في الصفحة</option><option value="roll">رول ملصقات حرارية — ملصق في صفحة</option></select></div>' +
-      '<div class="field"><label>تحديد سريع</label><button class="btn ghost sm" type="button" id="lblAll">تحديد كل المنتجات</button> <button class="btn ghost sm" type="button" id="lblNone">مسح التحديد</button></div>' +
-      '</div>' +
-      '<div class="tw"><table><thead><tr><th>#</th><th>المنتج</th><th>الكود</th><th>الباركود</th><th class="num">نسخ</th></tr></thead><tbody id="lblBody"></tbody></table></div></div>';
-  }
-  function drawLabels() {
-    $('#lblBody').innerHTML = db.products.map(function (p) {
-      return '<tr><td><input type="checkbox" data-lp="' + p.id + '"' + (lblSel[p.id] ? ' checked' : '') + ' aria-label="اختار ' + esc(p.name) + '"></td>' +
-        '<td><b>' + esc(p.name) + '</b></td><td><span class="cd">' + esc(p.code || '—') + '</span></td>' +
-        '<td style="max-width:200px">' + bcSVG(p.code, 9) + '</td>' +
-        '<td class="num"><input type="number" min="0" max="200" value="' + (lblCopies[p.id] || 1) + '" data-lc="' + p.id + '" style="max-width:78px;text-align:center" aria-label="عدد النسخ"></td></tr>';
-    }).join('');
-  }
-  function wireLabels() {
-    drawLabels();
-    $('#lblBody').addEventListener('change', function (e) {
-      var c = e.target.closest('[data-lp]'), n = e.target.closest('[data-lc]');
-      if (c) lblSel[c.dataset.lp] = c.checked;
-      if (n) lblCopies[n.dataset.lc] = Math.max(0, Math.min(200, parseInt(n.value, 10) || 0));
-    });
-    $('#lblSize').addEventListener('change', function (e) { lblSize = e.target.value; });
-    $('#lblAll').addEventListener('click', function () { db.products.forEach(function (p) { lblSel[p.id] = true; }); drawLabels(); });
-    $('#lblNone').addEventListener('click', function () { lblSel = {}; drawLabels(); });
-    $('#lblPrint').addEventListener('click', buildLabels);
-  }
-  function lblDim() {
-    var m = lblSize.split('x');
-    return { w: Number(m[0]), h: Number(m[1]) };
-  }
-  function labelBox(p, dim) {
-    var bcH = Math.max(6, Math.min(13, Math.round(dim.h * 0.42)));
-    return '<div class="lbl" style="width:' + dim.w + 'mm;height:' + dim.h + 'mm">' +
-      '<div class="ln">' + esc(p.name) + '</div>' +
-      bcSVG(p.code, bcH) +
-      '<div class="lc">' + esc(p.code) + '</div>' +
-      '<div class="lp">' + money(p.price) + '</div></div>';
-  }
-  function buildLabels() {
-    var dim = lblDim(), items = [];
-    db.products.forEach(function (p) {
-      if (!lblSel[p.id]) return;
-      if (lblCopies[p.id] === undefined) lblCopies[p.id] = 1;
-      var n = Math.max(0, Math.min(200, Number(lblCopies[p.id]) || 0));
-      for (var i = 0; i < n; i++) items.push(p);
-    });
-    if (!items.length) { toast('اختار منتج واحد على الأقل وحدد عدد النسخ', 'err'); return; }
-    if (items.length > 600) { toast('عدد الملصقات كبير — قلل عدد النسخ', 'err'); return; }
-    if ($('#lblMode').value === 'roll') {
-      pfOpen('ملصقات', items.map(function (p) { return '<div class="rollpage">' + labelBox(p, dim) + '</div>'; }).join(''),
-        [{ k: 'roll', label: 'رول ' + dim.w + '×' + dim.h + ' مم', w: dim.w, h: dim.h, m: 0, t: 'label' }]);
-      return;
-    }
-    var perRow = Math.floor(190 / (dim.w + 2)) || 1;
-    var perCol = Math.floor(287 / (dim.h + 2)) || 1;
-    var perPage = perRow * perCol;
-    var pages = [];
-    for (var i = 0; i < items.length; i += perPage) pages.push(items.slice(i, i + perPage));
-    pfOpen('ملصقات', pages.map(function (pg) {
-      return '<div class="lsheet">' + pg.map(function (p) { return labelBox(p, dim); }).join('') + '</div>';
-    }).join(''), [{ k: 'sheet', label: 'شيت A4', w: 210, h: 297, m: 0, t: 'label' }]);
-  }
-
-  /* قارئ الباركود: أي كتابة على الشاشة وهي مش في خانة تروح لخانة المسح */
-  document.addEventListener('keydown', function (e) {
-    if (view !== 'pos' || $('#printRoot')) return;
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
-    var t = e.target;
-    if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
-    if (e.key && e.key.length === 1) { var s = $('#posScan'); if (s) s.focus(); }
-  });
 
   /* ---------- تشغيل ---------- */
   db = load() || seed();
@@ -1358,273 +1150,17 @@
     var n = e.target.closest('.navitem');
     if (n && n.dataset.view) { view = n.dataset.view; render(); window.scrollTo(0, 0); }
   });
+  if (window.SA) {
+    SA.init({ rerender: function () { render(); } });
+    var lb = $('#langBtn');
+    if (lb) {
+      lb.textContent = SA.isEn() ? 'العربية' : 'English';
+      lb.addEventListener('click', function () { SA.toggle(); });
+    }
+  }
   $('#btnReset').addEventListener('click', function () {
-    if (!confirm('هترجع كل البيانات التجريبية الأصلية وتمسح أي تعديل عملته. تمام؟')) return;
+    if (!confirm(T('هترجع كل البيانات التجريبية الأصلية وتمسح أي تعديل عملته. تمام؟'))) return;
     db = seed(); save(); cart = []; render(); toast('رجعت البيانات التجريبية');
   });
   render();
-
-  /* ==========================================================
-     وحدة الباركود (Code 128) + الطباعة على كل مقاسات الورق
-     A4 / A5 / حراري 80mm / حراري 58mm — بدون أي مكتبة خارجية
-     ========================================================== */
-  var BCTAB = [
-    '11011001100',
-    '11001101100',
-    '11001100110',
-    '10010011000',
-    '10010001100',
-    '10001001100',
-    '10011001000',
-    '10011000100',
-    '10001100100',
-    '11001001000',
-    '11001000100',
-    '11000100100',
-    '10110011100',
-    '10011011100',
-    '10011001110',
-    '10111001100',
-    '10011101100',
-    '10011100110',
-    '11001110010',
-    '11001011100',
-    '11001001110',
-    '11011100100',
-    '11001110100',
-    '11101101110',
-    '11101001100',
-    '11100101100',
-    '11100100110',
-    '11101100100',
-    '11100110100',
-    '11100110010',
-    '11011011000',
-    '11011000110',
-    '11000110110',
-    '10100011000',
-    '10001011000',
-    '10001000110',
-    '10110001000',
-    '10001101000',
-    '10001100010',
-    '11010001000',
-    '11000101000',
-    '11000100010',
-    '10110111000',
-    '10110001110',
-    '10001101110',
-    '10111011000',
-    '10111000110',
-    '10001110110',
-    '11101110110',
-    '11010001110',
-    '11000101110',
-    '11011101000',
-    '11011100010',
-    '11011101110',
-    '11101011000',
-    '11101000110',
-    '11100010110',
-    '11101101000',
-    '11101100010',
-    '11100011010',
-    '11101111010',
-    '11001000010',
-    '11110001010',
-    '10100110000',
-    '10100001100',
-    '10010110000',
-    '10010000110',
-    '10000101100',
-    '10000100110',
-    '10110010000',
-    '10110000100',
-    '10011010000',
-    '10011000010',
-    '10000110100',
-    '10000110010',
-    '11000010010',
-    '11001010000',
-    '11110111010',
-    '11000010100',
-    '10001111010',
-    '10100111100',
-    '10010111100',
-    '10010011110',
-    '10111100100',
-    '10011110100',
-    '10011110010',
-    '11110100100',
-    '11110010100',
-    '11110010010',
-    '11011011110',
-    '11011110110',
-    '11110110110',
-    '10101111000',
-    '10100011110',
-    '10001011110',
-    '10111101000',
-    '10111100010',
-    '11110101000',
-    '11110100010',
-    '10111011110',
-    '10111101110',
-    '11101011110',
-    '11110101110',
-    '11010000100',
-    '11010010000',
-    '11010011100',
-    '1100011101011'
-  ];
-
-  function bcBits(v) {
-    v = String(v == null ? '' : v).replace(/[^\x20-\x7E]/g, '');
-    if (!v) return '';
-    var codes = [104], i, chk;
-    for (i = 0; i < v.length; i++) codes.push(v.charCodeAt(i) - 32);
-    chk = codes[0];
-    for (i = 1; i < codes.length; i++) chk += codes[i] * i;
-    codes.push(chk % 103);
-    codes.push(106);
-    var bits = '0000000000';
-    for (i = 0; i < codes.length; i++) bits += BCTAB[codes[i]];
-    return bits + '0000000000';
-  }
-
-  function bcSVG(v, hMm, cls) {
-    var bits = bcBits(v);
-    if (!bits) return '';
-    var n = bits.length, out = [], i, j;
-    for (i = 0; i < n; i++) {
-      if (bits.charAt(i) === '1') {
-        j = i;
-        while (j < n && bits.charAt(j) === '1') j++;
-        out.push('<rect x="' + i + '" y="0" width="' + (j - i) + '" height="100"/>');
-        i = j - 1;
-      }
-    }
-    return '<svg class="bcsvg ' + (cls || '') + '" viewBox="0 0 ' + n + ' 100" preserveAspectRatio="none" role="img" ' +
-      'aria-label="باركود ' + esc(v) + '" shape-rendering="crispEdges" style="height:' + (hMm || 12) + 'mm">' + out.join('') + '</svg>';
-  }
-
-  function bcBlock(v, hMm) {
-    if (!v) return '';
-    return '<div class="dbc">' + bcSVG(v, hMm || 12) + '<div class="cd">' + esc(v) + '</div></div>';
-  }
-
-  /* ---------- مستند طباعة عام ---------- */
-  function pfDoc(o) {
-    var head = '<div class="dhead"><div class="biz"><div class="nm">' + esc(o.brand) + '</div>' +
-      (o.sub ? '<div class="sm">' + o.sub + '</div>' : '') + '</div>' +
-      '<div class="dno"><b>' + esc(o.no) + '</b><div class="sm">' + esc(o.date) + '</div></div></div>';
-    var meta = (o.meta && o.meta.length) ? '<div class="dmeta">' + o.meta.map(function (m) {
-      return '<div><span>' + esc(m[0]) + ':</span> <b>' + esc(m[1]) + '</b></div>';
-    }).join('') + '</div>' : '';
-    var table = '<table class="dt"><thead><tr>' + o.cols.map(function (c) {
-      return '<th class="' + (c[1] || '') + '">' + esc(c[0]) + '</th>';
-    }).join('') + '</tr></thead><tbody>' + o.rows.map(function (r) {
-      return '<tr>' + r.map(function (c) { return '<td class="' + (c[1] || '') + '">' + c[0] + '</td>'; }).join('') + '</tr>';
-    }).join('') + '</tbody></table>';
-    var tot = '<div class="dtot">' + o.totals.map(function (t) {
-      return '<div class="r' + (t[2] ? ' big' : '') + '"><span>' + esc(t[0]) + '</span><b>' + esc(t[1]) + '</b></div>';
-    }).join('') + '</div>';
-    return head + meta + table + tot + (o.barcode || '') + (o.foot ? '<div class="dfoot">' + o.foot + '</div>' : '');
-  }
-
-  /* ---------- معاينة الطباعة ---------- */
-  var PF_FMTS = [], PF_FMT = '', PF_TITLE = '';
-
-  function pfStd() {
-    return [
-      { k: 'a4', label: 'A4 — فاتورة كاملة', w: 210, h: 297, m: 12, t: 'wide' },
-      { k: 'a5', label: 'A5 — صغيرة', w: 148, h: 210, m: 8, t: 'wide' },
-      { k: 't80', label: 'حراري 80mm', w: 80, h: 0, m: 3, t: 'thermal' },
-      { k: 't58', label: 'حراري 58mm', w: 58, h: 0, m: 2, t: 'thermal' }
-    ];
-  }
-
-  function pfKeys(e) {
-    if (e.key === 'Escape') pfClose();
-  }
-
-  function pfOpen(title, docHTML, formats) {
-    pfClose();
-    PF_FMTS = formats || pfStd();
-    PF_TITLE = title || 'طباعة';
-    var root = document.createElement('div');
-    root.id = 'printRoot';
-    root.className = 'on';
-    root.innerHTML = '<div id="printBar"><b>معاينة الطباعة</b>' +
-      PF_FMTS.map(function (f) {
-        return '<button type="button" class="fbtn" data-pf="' + f.k + '">' + esc(f.label) + '</button>';
-      }).join('') +
-      '<span class="sp"></span>' +
-      '<button type="button" class="fbtn go" id="pfGo">طباعة</button>' +
-      '<button type="button" class="x" id="pfX" aria-label="إغلاق">✕</button></div>' +
-      '<div class="paper"><div class="doc">' + docHTML + '</div></div>';
-    document.body.appendChild(root);
-    root.addEventListener('click', function (e) {
-      var f = e.target.closest('[data-pf]');
-      if (f) { pfSet(f.dataset.pf); return; }
-      if (e.target.closest('#pfGo')) { pfPrint(); return; }
-      if (e.target.closest('#pfX')) { pfClose(); }
-    });
-    document.addEventListener('keydown', pfKeys);
-    pfSet(PF_FMTS[0].k);
-    return root;
-  }
-
-  function pfSet(k) {
-    var f = null, i;
-    for (i = 0; i < PF_FMTS.length; i++) { if (PF_FMTS[i].k === k) f = PF_FMTS[i]; }
-    if (!f) f = PF_FMTS[0];
-    PF_FMT = f.k;
-    var root = $('#printRoot');
-    if (!root) return;
-    var paper = $('.paper', root);
-    root.setAttribute('data-t', f.t || 'wide');
-    $$('#printBar .fbtn[data-pf]').forEach(function (b) { b.classList.toggle('on', b.dataset.pf === f.k); });
-    paper.style.width = f.w + 'mm';
-    paper.style.padding = f.m + 'mm';
-    paper.style.minHeight = f.h ? f.h + 'mm' : '0';
-    var h = f.h;
-    if (!h) {
-      var padPx = f.m * 2 * 96 / 25.4;
-      var inner = paper.scrollHeight - padPx;
-      h = Math.max(40, Math.ceil(inner * 25.4 / 96) + f.m * 2 + 3);
-      paper.style.minHeight = h + 'mm';
-    }
-    var st = $('#pfPage');
-    if (!st) { st = document.createElement('style'); st.id = 'pfPage'; document.head.appendChild(st); }
-    st.textContent = '@page{size:' + f.w + 'mm ' + h + 'mm;margin:' + f.m + 'mm}';
-    return { w: f.w, h: h, m: f.m };
-  }
-
-  function pfPrint() {
-    if (!PF_FMT) pfSet(PF_FMTS[0].k);
-    var old = document.title;
-    document.title = PF_TITLE;
-    document.body.classList.add('pf-on');
-    var back = function () {
-      document.body.classList.remove('pf-on');
-      document.title = old;
-      window.removeEventListener('afterprint', back);
-    };
-    window.addEventListener('afterprint', back);
-    window.print();
-    setTimeout(back, 1200);
-  }
-
-  function pfClose() {
-    var r = $('#printRoot');
-    if (r && r.parentNode) r.parentNode.removeChild(r);
-    var st = $('#pfPage');
-    if (st && st.parentNode) st.parentNode.removeChild(st);
-    document.body.classList.remove('pf-on');
-    document.removeEventListener('keydown', pfKeys);
-    document.documentElement.removeAttribute('data-pf');
-    PF_FMT = '';
-  }
-
 })();
