@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -23,6 +22,7 @@
     <a href="https://sahly-web.github.io/clinic-system/">سيستم عيادات</a>
   </nav>
   <div class="appbar-actions">
+    <button class="btn ghost sm" id="langBtn" type="button" title="اللغة / Language">English</button>
     <button class="btn ghost sm" id="btnReset" type="button" title="تصفير البيانات — رجوع للبيانات التجريبية">تصفير البيانات</button>
     <a class="btn ghost sm" href="https://sahly-web.github.io/sahlyweb/">الموقع</a>
   </div>
@@ -42,10 +42,6 @@
       <button class="navitem" data-view="products" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>
         المنتجات والمخزون
-      </button>
-      <button class="navitem" data-view="labels" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14M7 5v14M10 5v14M13 5v14M17 5v14M20 5v14"/></svg>
-        الباركود والملصقات
       </button>
       <button class="navitem" data-view="customers" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 11a3 3 0 100-6"/><path d="M17.5 14.2c2 .6 3.5 2.3 3.5 4.8"/></svg>
@@ -87,6 +83,7 @@
 
 <div id="modalRoot"></div>
 <div id="toastRoot" aria-live="polite"></div>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
